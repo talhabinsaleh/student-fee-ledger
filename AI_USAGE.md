@@ -38,12 +38,26 @@ scripted browser pass. These are the real mistakes they caught.
    with Redis on, plus a Redis-down test.
 7. **Misleading reprint.** A reprinted receipt showed *today's* due as if it were the balance after that payment. It
    is now labelled as a copy, with "today's due".
-8. **UI defects seen in the browser.**
+8. **Errors and odd input, found by probing the API with edge cases in the final review.**
+   - Unknown routes, wrong methods and bad ids returned **empty bodies**.
+   - 400 and 415 bodies were labelled `application/json`, not `problem+json`. The new test caught this.
+   - `date=9999-12-31` caused a **500**.
+   - Control characters in names were stored as they were.
+
+   Now every error is problem+json with a stable `code`, report dates must be between 2000 and 2100, and names are
+   cleaned. A test covers each case.
+9. **Course-wise discount missing.** The brief asks for a course-wise fee, discount and payable, but the AI showed
+   the discount only as a total. Rounding each course separately would not add up (3 × ৳101 at 50% gives 153 against
+   a correct total of 152). Added a largest-remainder split, with the same code on the server and in the UI preview.
+10. **UI defects seen in the browser.**
    - The branch dropdown text was white on white.
    - The filters stacked on top of each other.
    - When offline, the branch dropdown said "create a branch first".
    - A "try again" button appeared on 404 errors, where retrying cannot help.
-9. **Smaller code issues:**
+   - The student table was cut off on a phone; it now shows as cards.
+   - The Bangla font came from a CDN, so on a counter PC without internet the text fell back to a system font. The
+     font is now bundled.
+11. **Smaller code issues:**
    - A debounce hook ran a side effect during render.
    - The receipt modal was hidden when printing; fixed by rendering it through a portal.
    - `setState` was called inside `useEffect`, and `Date` was called during render (both flagged by `oxlint`).

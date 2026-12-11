@@ -23,7 +23,7 @@ print receipts, reverse mistakes, and close each day with a collection report. A
 | ![Daily collection](docs/screenshots/6-daily-collection.png) | ![Admission](docs/screenshots/5-admission.png) |
 | **Daily collection:** Dhaka day; payments − reversals = cash in drawer | **Admission:** live fee / discount / payable preview |
 
-More: [due report (bonus)](docs/screenshots/7-due-report.png) · [setup & fee history](docs/screenshots/8-setup.png)
+More: [due report (bonus)](docs/screenshots/7-due-report.png) · [setup & fee history](docs/screenshots/8-setup.png) · [phone layout](docs/screenshots/9-phone.png)
 
 ### How the hard rules are guaranteed
 
@@ -184,7 +184,7 @@ The CI runs the frontend tests with `TZ=America/New_York` to prove nothing depen
 node scripts/verify-requirements.mjs          # API defaults to http://localhost:8080
 ```
 
-The script runs 35 checks, one or more per rule in §1.4–1.6 of the brief, and prints a ✅/❌ table. It creates its
+The script runs 37 checks, one or more per rule in §1.4–1.6 of the brief, and prints a ✅/❌ table. It creates its
 own uniquely named data, so it is safe to run on a database that already has data. It checks:
 - every endpoint;
 - discount rounding and its 0–100, ≤ 2-decimal limits;
@@ -261,8 +261,8 @@ which is the price of never over-collecting. Every CI run repeats this test (`.g
 | 4 | `GET /programs` | All programs with courses and current fees |
 | 5 | `PATCH /courses/{courseId}` | Change a course fee `{ fee }` (returns the fee history) |
 | 6 | `POST /students` | Admission `{ name, mobile, branchId, programId, courseIds[], discountPercent }` |
-| 7 | `GET /students` | Students with payable, paid and due. Query: `search`, `branchId`, `programId`, `hasDue`, `page`, `pageSize` |
-| 8 | `GET /students/{studentId}` | Full account: course-wise fees, discount, payable, paid, due, payments + reversals |
+| 7 | `GET /students` | Students with payable, paid and due. Query: `search`, `branchId`, `programId`, `hasDue`, `sort` (`recent` \| `name` \| `due`), `page`, `pageSize` |
+| 8 | `GET /students/{studentId}` | Full account: per-course fee, discount share and payable; totals, paid, due; payments + reversals |
 | 9 | `POST /students/{studentId}/payments` | Take money `{ branchId, amount, receivedAt? }` → receipt |
 | 10 | `POST /payments/{paymentId}/reversal` | Reverse `{ reason, branchId? }` |
 | 11 | `GET /branches/{branchId}/collections?date=YYYY-MM-DD` | Daily collection (Dhaka day) |

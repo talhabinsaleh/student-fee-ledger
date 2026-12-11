@@ -43,6 +43,13 @@ second lock system would add a failure mode and no safety.
 
 ## 2. Domain assumptions
 
+- **Course-wise discount.** The brief defines the discount on the *total* (round half up), but also asks for a
+  course-wise breakdown. Rounding each course separately would not add up: for 3 × ৳101 at 50% the total discount is
+  ৳152, while per-course rounding gives 3 × ৳51 = ৳153. So the total is computed first, then split across the courses
+  in proportion to their fees by the largest-remainder method, with ties going to the earlier course. The shares
+  always add up exactly to the total. Unit tests include 2,000 random cases, and the admission preview uses the same
+  rule. The split is derived from the frozen snapshot, so it never changes after admission.
+
 **Students and admissions**
 - A "student" record is **one admission**: one person, one program, one branch. If the same person joins another
   program next year, that is a new admission (it may get the "previous batch" discount). The mobile number is not
@@ -163,9 +170,9 @@ bumps the counter, nobody reads that key again. A stale value cannot be served, 
 ---
 
 ### How this is verified
-- **79 xUnit tests:** unit tests, plus integration tests against real PostgreSQL. CI runs them with Redis on; a
+- **96 xUnit tests:** unit tests, plus integration tests against real PostgreSQL. CI runs them with Redis on; a
   dedicated test runs them with Redis down. Several tests run two API instances against one database.
-- **`scripts/verify-requirements.mjs`:** 35 acceptance checks, one or more per rule of the brief, run in CI against
+- **`scripts/verify-requirements.mjs`:** 37 acceptance checks, one or more per rule of the brief, run in CI against
   `dotnet run` and against the full Docker Compose stack.
 - **`loadtest/run.mjs`:** throughput, plus invariant verification after 300-way contention on one student.
 - **A scripted browser pass** (Playwright driving Chrome, with the browser in a non-Dhaka timezone) over every screen:

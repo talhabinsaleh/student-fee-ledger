@@ -90,6 +90,11 @@ await check('1.5 হিসাব', 'Discount = round(total × % ÷ 100), exact .
   expect(s1.totalFee === 500 && s1.discountAmount === 88 && s1.totalPayable === 412, JSON.stringify(s1).slice(0, 200))
   return '87.5 → 88, payable 412'
 })
+await check('1.3 ভর্তি', 'Course-wise discount and payable are shown and add up exactly to the totals', async () => {
+  const d = s1.courses.reduce((a, c) => a + c.discount, 0), p = s1.courses.reduce((a, c) => a + c.payable, 0)
+  expect(d === s1.discountAmount && p === s1.totalPayable && s1.courses.every((c) => c.payable === c.fee - c.discount), JSON.stringify(s1.courses))
+  return s1.courses.map((c) => `${c.name} ${c.fee}−${c.discount}=${c.payable}`).join(', ')
+})
 for (const [pct, ok] of [[0, true], [100, true], [15.55, true], [15.555, false], [-1, false], [100.01, false]]) {
   await check('1.5 হিসাব', `discountPercent ${pct} → ${ok ? 'accepted' : '422'} (0–100, ≤ 2 decimals)`, async () => {
     const r = await call('POST', '/students', {
@@ -256,6 +261,16 @@ await check('1.5 UI', 'Errors are clear problem+json (status, code, detail) — 
   const bad = await call('POST', `/students/${s1.id}/payments`, '{"branchId": 1, "amount": ')
   status(bad, 400, 'broken JSON')
   return `${r.data.code}: ${r.data.detail}`
+})
+await check('1.5 UI', 'Even framework errors (unknown route, wrong method, wrong content type) are problem+json with a code', async () => {
+  const cases = [['GET', '/no-such-route', 404], ['DELETE', '/branches', 405]]
+  for (const [m, path, st] of cases) {
+    const r = await call(m, path); status(r, st, `${m} ${path}`)
+    expect(r.type.includes('problem+json') && r.data?.code, `${m} ${path} body: ${JSON.stringify(r.data)}`)
+  }
+  const r = await fetch(API + '/branches', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' })
+  expect(r.status === 415 && (r.headers.get('content-type') ?? '').includes('problem+json'), `415 → ${r.status}`)
+  return '404 / 405 / 415 all carry code + detail'
 })
 await check('1.6 Bonus', 'GET /branches/{id}/dues: total due of the branch, split by program', async () => {
   const r = await call('GET', `/branches/${A.id}/dues`); status(r, 200, 'dues')
