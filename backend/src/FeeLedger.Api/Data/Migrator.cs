@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace FeeLedger.Api.Data;
@@ -14,10 +16,18 @@ public static class Migrator
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LedgerDbContext>();
 
+        var creator = db.GetService<IRelationalDatabaseCreator>();
         for (var attempt = 1; ; attempt++)
         {
             try
             {
+                // First run against a fresh server: create the database itself so "dotnet run" just works.
+                if (!await creator.ExistsAsync())
+                {
+                    log.LogInformation("Database does not exist yet; creating it");
+                    try { await creator.CreateAsync(); }
+                    catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DuplicateDatabase) { } // another instance won
+                }
                 await db.Database.OpenConnectionAsync();
                 break;
             }
