@@ -15,6 +15,8 @@
 //        * per branch, receipt numbers are 1..N with no gap and no duplicate, and carry the branch code
 //        * exactly 35 of the 300 contention payments succeeded; exactly 1 double-click payment; exactly 1 reversal
 
+import { randomUUID } from 'node:crypto'
+
 const API = (process.env.API ?? 'http://localhost:8080').replace(/\/$/, '')
 const CONCURRENCY = Number(process.env.CONCURRENCY ?? 50)
 const DURATION = Number(process.env.DURATION ?? 30)
@@ -69,7 +71,7 @@ function summarize(name, results, seconds) {
   }
 }
 
-const uuid = () => crypto.randomUUID()
+const uuid = () => randomUUID()
 const randomMobile = () => '01' + (3 + Math.floor(Math.random() * 7)) + String(Math.floor(Math.random() * 1e8)).padStart(8, '0')
 
 async function main() {
