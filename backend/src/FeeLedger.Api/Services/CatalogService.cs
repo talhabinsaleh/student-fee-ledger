@@ -181,7 +181,11 @@ public class CatalogService(LedgerDbContext db, ICache cache, TimeProvider clock
          .Check(fee <= MaxFee, field, $"Fee can be at most {MaxFee:N0} taka.");
     }
 
-    internal static string Clean(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    /// <summary>Trims, turns control characters (tabs, newlines, bell…) into spaces and collapses runs of spaces,
+    /// so names print cleanly on receipts and reports.</summary>
+    internal static string Clean(string? s) => string.Join(' ',
+        new string((s ?? "").Select(c => char.IsControl(c) ? ' ' : c).ToArray())
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static ProgramDto ToDto(TrainingProgram p) => new(
         p.Id, p.Name, DhakaTime.ToDhaka(p.CreatedAt),

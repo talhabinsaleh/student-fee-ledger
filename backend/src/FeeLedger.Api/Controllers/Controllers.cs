@@ -55,9 +55,10 @@ public class BranchesController(CatalogService catalog, ReportService reports, T
     {
         DateOnly day;
         if (string.IsNullOrWhiteSpace(date)) day = DhakaTime.Today(clock.GetUtcNow());
-        else if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day))
+        else if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)
+                 || day < new DateOnly(2000, 1, 1) || day > new DateOnly(2100, 12, 31))
             throw new AppException(StatusCodes.Status422UnprocessableEntity, "validation_failed", "Date must look like YYYY-MM-DD.",
-                new Dictionary<string, string[]> { ["date"] = new[] { "Use the format YYYY-MM-DD, e.g. 2026-12-12." } });
+                new Dictionary<string, string[]> { ["date"] = new[] { "Use a date between 2000-01-01 and 2100-12-31 in the format YYYY-MM-DD, e.g. 2026-12-12." } });
         return await reports.CollectionsAsync(branchId, day);
     }
 
@@ -107,12 +108,13 @@ public class StudentsController(StudentService students, PaymentService payments
         return CreatedOrReplayed($"/students/{s.Id}", s, replayed);
     }
 
-    /// <summary>7. Students with payable, paid and due. Search by name or mobile; filter by branch/program/has-due; paged.</summary>
+    /// <summary>7. Students with payable, paid and due. Search by name or mobile; filter by branch/program/has-due;
+    /// <c>sort</c> = recent (default) | name | due (largest first); paged.</summary>
     [HttpGet]
     public Task<PagedResult<StudentSummaryDto>> List(
         [FromQuery] string? search, [FromQuery] int? branchId, [FromQuery] int? programId, [FromQuery] bool? hasDue,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
-        => students.ListAsync(search, branchId, programId, hasDue, page, pageSize);
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 50, [FromQuery] string? sort = null)
+        => students.ListAsync(search, branchId, programId, hasDue, page, pageSize, sort);
 
     /// <summary>8. Full account of one student: course-wise fees, discount, payable, paid, due, payments and reversals.</summary>
     [HttpGet("{studentId:int}")]

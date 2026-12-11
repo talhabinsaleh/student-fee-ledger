@@ -46,7 +46,24 @@ builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<ReportService>();
 
 builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
-builder.Services.AddProblemDetails();
+// Errors the framework produces itself (unknown route, wrong method, wrong content type) get the same
+// problem+json shape and stable `code` as our own errors, instead of an empty body.
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    var pd = ctx.ProblemDetails;
+    pd.Instance ??= ctx.HttpContext.Request.Path;
+    if (pd.Extensions.ContainsKey("code")) return;
+    (string code, string detail) = pd.Status switch
+    {
+        404 => ("not_found", "There is nothing at this address. See /swagger for the API."),
+        405 => ("method_not_allowed", "This address does not support that method. Payments can never be edited or deleted."),
+        415 => ("unsupported_media_type", "Send the body as JSON (Content-Type: application/json)."),
+        400 => ("bad_request", "The request could not be read."),
+        _ => ($"http_{pd.Status}", pd.Title ?? "Request failed."),
+    };
+    pd.Extensions["code"] = code;
+    pd.Detail ??= detail;
+});
 builder.Services.AddControllers()
     .ConfigureApiBehaviorOptions(o =>
     {
@@ -88,7 +105,19 @@ builder.Services.AddHealthChecks().AddNpgSql(pg, name: "postgres");
 
 var app = builder.Build();
 
+// MVC content negotiation labels some error bodies plain application/json; every error body is a problem document.
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        if (ctx.Response.StatusCode >= 400 && ctx.Response.ContentType?.StartsWith("application/json") == true)
+            ctx.Response.ContentType = "application/problem+json; charset=utf-8";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.UseExceptionHandler();
+app.UseStatusCodePages(); // body-less 404/405 → problem+json (via the ProblemDetails customisation above)
 app.UseCors();
 app.UseSwagger();
 app.UseSwaggerUI(c => c.DocumentTitle = "Fee Ledger API");
