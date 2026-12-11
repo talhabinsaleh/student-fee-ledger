@@ -64,7 +64,7 @@ export default function App() {
 }
 
 function BranchPicker() {
-  const { branches, branch, setBranchId, isLoading } = useBranch()
+  const { branches, branch, setBranchId, isLoading, error } = useBranch()
   return (
     <label className={`branch-picker ${branch ? '' : 'branch-picker-missing'}`}>
       <span>আমার ব্রাঞ্চ</span>
@@ -74,7 +74,7 @@ function BranchPicker() {
         disabled={isLoading || branches.length === 0}
         aria-label="Select your branch"
       >
-        {!branch && <option value="">{branches.length === 0 ? (isLoading ? 'লোড হচ্ছে…' : 'আগে সেটআপে ব্রাঞ্চ তৈরি করুন') : '— ব্রাঞ্চ বাছুন —'}</option>}
+        {!branch && <option value="">{branches.length === 0 ? (isLoading ? 'লোড হচ্ছে…' : error ? 'সার্ভার সংযোগ নেই' : 'আগে সেটআপে ব্রাঞ্চ তৈরি করুন') : '— ব্রাঞ্চ বাছুন —'}</option>}
         {branches.map((b) => (
           <option key={b.id} value={b.id}>
             {b.name} ({b.code})
