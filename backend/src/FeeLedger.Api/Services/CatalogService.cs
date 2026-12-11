@@ -143,8 +143,8 @@ public class CatalogService(LedgerDbContext db, ICache cache, TimeProvider clock
         var newFee = (long)req.Fee!.Value;
 
         await using var tx = await db.Database.BeginTransactionAsync();
-        var course = await db.Courses.FromSqlInterpolated($"SELECT * FROM courses WHERE id = {courseId} FOR UPDATE")
-            .SingleOrDefaultAsync() ?? throw AppException.NotFound("Course", courseId);
+        var course = (await db.Courses.FromSqlInterpolated($"SELECT * FROM courses WHERE id = {courseId} FOR UPDATE").ToListAsync())
+            .FirstOrDefault() ?? throw AppException.NotFound("Course", courseId);
 
         var now = clock.GetUtcNow();
         if (course.Fee != newFee)

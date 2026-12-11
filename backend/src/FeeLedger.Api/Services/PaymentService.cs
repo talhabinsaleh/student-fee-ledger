@@ -189,8 +189,9 @@ public class PaymentService(LedgerDbContext db, ICache cache, TimeProvider clock
         }
     }
 
+    // ToListAsync (not SingleOrDefault) so EF sends the SQL as written instead of wrapping FOR UPDATE in a sub-select.
     private async Task<Student> LockStudentAsync(int studentId) =>
-        await db.Students.FromSqlInterpolated($"SELECT * FROM students WHERE id = {studentId} FOR UPDATE").SingleOrDefaultAsync()
+        (await db.Students.FromSqlInterpolated($"SELECT * FROM students WHERE id = {studentId} FOR UPDATE").ToListAsync()).FirstOrDefault()
         ?? throw AppException.NotFound("Student", studentId);
 
     private async Task InvalidateAsync(int paymentBranchId, DateOnly day, int studentBranchId)

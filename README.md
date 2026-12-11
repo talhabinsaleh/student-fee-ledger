@@ -1,0 +1,234 @@
+# Student Fee & Due Ledger
+
+A fee and due ledger for a multi-branch IT training institute. Cashiers admit students, take payments at any branch,
+print receipts, reverse mistakes, and close each day with a collection report. All of it is done from the UI.
+
+**Stack:** .NET 8 Web API · EF Core 8 + Npgsql · PostgreSQL 16 · Redis 7 · React 19 + TypeScript (Vite) · TanStack Query
+
+| Document | What's inside |
+|---|---|
+| [`DECISIONS.md`](DECISIONS.md) | How every hard rule is enforced, assumptions where the brief is silent, the Redis choices, trade-offs, and production changes |
+| [`AI_USAGE.md`](AI_USAGE.md) | Which AI tool was used where, and where it was wrong |
+
+---
+
+## Quick start
+
+### Prerequisites
+- **.NET SDK 8** or newer (`dotnet --version`). The project targets `net8.0` and also runs on a newer SDK or runtime.
+- **Node.js 18+** (`node --version`)
+- **PostgreSQL 13+** and **Redis 6+**. The easiest way is Docker; a local install works too.
+
+### 1. Start PostgreSQL and Redis
+
+```bash
+docker compose up -d          # postgres:16 on 5432 (postgres/postgres, db fee_ledger) + redis:7 on 6379
+```
+
+Not using Docker? Any PostgreSQL works if the connection string points at it. The app creates its tables itself
+(EF Core migrations run on startup).
+
+### 2. Start the backend → http://localhost:8080
+
+```bash
+cd backend
+dotnet run --project src/FeeLedger.Api
+```
+
+- Swagger UI: http://localhost:8080/swagger · Health: http://localhost:8080/health
+- On first start it applies the database migrations (tables, constraints, immutability triggers).
+
+Connections come from **environment variables**. The defaults are in `src/FeeLedger.Api/appsettings.json`:
+
+| Variable | Default | Notes |
+|---|---|---|
+| `ConnectionStrings__Postgres` | `Host=localhost;Port=5432;Database=fee_ledger;Username=postgres;Password=postgres` | required |
+| `ConnectionStrings__Redis` | `localhost:6379` | optional; empty = run without cache. If Redis goes down, the app keeps working. |
+| `Cors__AllowedOrigins` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173` | comma-separated, or `*` |
+| `ASPNETCORE_URLS` | `http://localhost:8080` | only to change the listen address |
+
+Example with other servers:
+
+```bash
+ConnectionStrings__Postgres="Host=db.example;Database=fees;Username=app;Password=secret" \
+ConnectionStrings__Redis="cache.example:6379,password=secret" \
+dotnet run --project src/FeeLedger.Api
+```
+
+### 3. Start the frontend → http://localhost:5173
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The backend URL comes from `VITE_API_BASE_URL` (default `http://localhost:8080`). To change it:
+
+```bash
+cp .env.example .env              # then edit VITE_API_BASE_URL
+# or one-off:
+VITE_API_BASE_URL=http://192.168.1.10:8080 npm run dev
+```
+
+### 4. Use it
+1. **সেটআপ (Setup):** create a branch, then a program with its courses and fees.
+2. Pick **your branch** in the "আমার ব্রাঞ্চ" dropdown at the top. Payments are taken in its name.
+3. **ভর্তি (Admission):** name, mobile, program, courses, discount %. Saving shows the course-wise fee, the
+   discount and the payable.
+4. **শিক্ষার্থী তালিকা (Students):** search by name or mobile and open a student. Use "টাকা নাও" to take money,
+   then "Reverse" (with a reason) on any payment.
+5. **দৈনিক কালেকশন (Daily collection):** pick a branch and a date.
+6. **বকেয়া রিপোর্ট (Due report, bonus):** due by program for a branch.
+
+Want data immediately? With the backend running against an empty database:
+
+```bash
+node scripts/seed-demo.mjs        # 3 branches, 3 programs, 8 students, payments incl. a reversal
+```
+
+### Everything in Docker (optional)
+
+```bash
+docker compose --profile app up -d --build     # API → :8080, UI → :5173
+```
+
+---
+
+## Tests
+
+### Backend: unit + integration (xUnit)
+
+```bash
+docker compose up -d postgres                  # integration tests need a PostgreSQL server
+cd backend
+dotnet test
+```
+
+- The integration tests start the **real API in memory** (`WebApplicationFactory`) against a **throw-away database**.
+  They create `fee_ledger_test_<random>` and drop it afterwards, so your data is never touched.
+- Server: `TEST_POSTGRES`, default `Host=localhost;Port=5432;Username=postgres;Password=postgres`. The user must be
+  allowed to create databases.
+- The concurrency tests run **two API instances against one database**, like two production pods:
+  - 60 simultaneous payments of ৳1,000 against a due of ৳10,000: exactly 10 succeed, the rest get 422, and the
+    receipts are exactly 1..10.
+  - 100 mixed succeeding and failing payments: receipts stay gapless and unique.
+  - Double click with one idempotency key: one payment.
+  - 10 simultaneous reversals of one payment: one succeeds, nine get 409.
+  - Payments and reversals racing on one student: the balance stays consistent.
+- The flow tests cover:
+  - Half-up discount (87.5 → 88) and fee freezing after a course fee change.
+  - Per-branch receipt prefixes and continuing numbers after a reversal.
+  - Dhaka-day boundaries (00:15 Dhaka is still "today" although UTC says yesterday), back-dated entries, and a
+    reversal on a later day at another branch (counted on the reversal day, under the original branch).
+  - Future `receivedAt`, validation (422 with field errors), 404s, and search by name and mobile.
+  - DB triggers that block `UPDATE`/`DELETE` on payments even with raw SQL.
+- `TEST_REDIS=localhost:6379` makes the integration tests run with the Redis cache enabled too.
+
+### Frontend: Vitest
+
+```bash
+cd frontend
+npm test            # money/discount preview, Dhaka date helpers, mobile validation
+npm run lint        # oxlint
+npm run build       # type-check + production build
+```
+
+The CI runs the frontend tests with `TZ=America/New_York` to prove nothing depends on the computer's timezone.
+
+### Load test (bonus)
+
+```bash
+# with the backend running on :8080
+node loadtest/run.mjs
+CONCURRENCY=100 DURATION=60 STUDENTS=2000 node loadtest/run.mjs     # heavier
+```
+
+The script needs no dependencies, only Node's built-in `fetch`. It creates its own branches, program and students,
+then runs these phases:
+1. Admissions.
+2. Random payments from N concurrent "cashiers" across 3 branches.
+3. Reads: list, detail and report.
+4. 300 simultaneous payments on **one** student.
+5. 20 double clicks with one idempotency key.
+6. 20 simultaneous reversals of one payment.
+
+It then **verifies through the API** that:
+- no student is over-collected;
+- `paid = Σ non-reversed payments` for every student;
+- every branch's receipts are exactly `1..N` with its branch prefix;
+- the contention, double-click and reversal phases had exactly the expected number of successes.
+
+It exits non-zero on any violation and writes raw numbers to `loadtest/results/`.
+
+#### Results
+
+<!-- LOADTEST-RESULTS -->
+
+---
+
+## API
+
+| # | Method & path | Purpose |
+|---|---|---|
+| 1 | `POST /branches` | Create a branch `{ name, code? }` (code 101–999, auto-assigned if omitted) |
+| 2 | `GET /branches` | All branches |
+| 3 | `POST /programs` | Create a program with courses `{ name, courses: [{ name, fee }] }` |
+| 4 | `GET /programs` | All programs with courses and current fees |
+| 5 | `PATCH /courses/{courseId}` | Change a course fee `{ fee }` (returns the fee history) |
+| 6 | `POST /students` | Admission `{ name, mobile, branchId, programId, courseIds[], discountPercent }` |
+| 7 | `GET /students` | Students with payable, paid and due. Query: `search`, `branchId`, `programId`, `hasDue`, `page`, `pageSize` |
+| 8 | `GET /students/{studentId}` | Full account: course-wise fees, discount, payable, paid, due, payments + reversals |
+| 9 | `POST /students/{studentId}/payments` | Take money `{ branchId, amount, receivedAt? }` → receipt |
+| 10 | `POST /payments/{paymentId}/reversal` | Reverse `{ reason, branchId? }` |
+| 11 | `GET /branches/{branchId}/collections?date=YYYY-MM-DD` | Daily collection (Dhaka day) |
+| ★ | `GET /branches/{branchId}/dues` | **Bonus:** branch due report by program |
+| ★ | `GET /courses/{courseId}/fee-history` | Fee change audit trail |
+
+- **Money** is whole taka (integers).
+- **Time:** `receivedAt` is ISO-8601. A value without an offset is read as Dhaka time. Responses use `+06:00`.
+- **Idempotency:** `POST` endpoints for admission, payment and reversal accept an `Idempotency-Key: <uuid>` header.
+  Repeating a request with the same key returns the first result (`200` + `Idempotent-Replayed: true`) instead of
+  creating a duplicate.
+- **Errors** are `application/problem+json`:
+
+```json
+{
+  "status": 422,
+  "title": "Unprocessable entity",
+  "detail": "Amount 9,000 is more than the due of 8,500 taka.",
+  "code": "amount_exceeds_due",
+  "due": 8500,
+  "amount": 9000
+}
+```
+
+Status codes: `400` unreadable body · `404` unknown id · `409` already reversed, duplicate or busy · `422` breaks a rule
+(more than due, validation, future `receivedAt`) · `503` database down.
+
+**Receipt numbers** are 10 digits: a 3-digit branch code followed by a 7-digit per-branch sequence. Branch 101's
+first receipt is `1010000001`.
+
+---
+
+## Project layout
+
+```
+backend/
+  src/FeeLedger.Api/
+    Controllers/        HTTP endpoints (thin)
+    Services/           CatalogService, StudentService, PaymentService (locking, receipts), ReportService
+    Domain/             Entities, FeeCalculator, ReceiptNumber, DhakaTime, Mobile, AppException
+    Data/               LedgerDbContext, Migrations (incl. immutability triggers), Migrator (advisory lock)
+    Infrastructure/     Redis cache (fail-open, generation keys), problem+json error handler
+  tests/FeeLedger.Tests/
+    Unit/               rounding, receipt format, Dhaka time, mobile
+    Integration/        full flows + concurrency against real PostgreSQL, two API instances
+frontend/
+  src/api/              typed fetch client, error → Bangla message mapping, idempotency keys
+  src/lib/              Dhaka-time formatting, branch context, double-submit guard
+  src/pages/            Setup, Admission, Students, StudentDetail (pay/reverse/receipt), Collections, Dues
+loadtest/run.mjs        load + invariant test
+scripts/seed-demo.mjs   optional demo data
+docker-compose.yml      PostgreSQL + Redis (+ optional full stack)
+```
