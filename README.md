@@ -85,6 +85,8 @@ Connections come from **environment variables**. The defaults are in `src/FeeLed
 | `ConnectionStrings__Postgres` | `Host=localhost;Port=5432;Database=fee_ledger;Username=postgres;Password=postgres` | required |
 | `ConnectionStrings__Redis` | `localhost:6379` | optional; empty = run without cache. If Redis goes down, the app keeps working. |
 | `Cors__AllowedOrigins` | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173` | comma-separated, or `*` |
+| `Cors__AllowAnyLocalhost` | `true` | any `localhost` port is allowed (Vite moves to 5174 if 5173 is busy); set `false` in production |
+| `Redis__KeyPrefix` | `feeledger:` | namespace for cache keys, so several environments can share one Redis |
 | `ASPNETCORE_URLS` | `http://localhost:8080` | only to change the listen address |
 
 Example with other servers:

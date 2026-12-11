@@ -102,6 +102,9 @@ second lock system would add a failure mode and no safety.
   - `409`: conflict with current state: already reversed, duplicate admission, name or code taken, student busy, idempotency key reused for a different payment.
   - `422`: valid JSON but breaks a rule: validation errors, more than the due, nothing due, future `receivedAt`.
   - `503`: database unreachable.
+- CORS allows the configured origins plus, by default, **any `localhost` port**. Vite silently moves to 5174 when
+  5173 is busy, and a reviewer's UI must not then look "server down". In production `Cors:AllowAnyLocalhost=false`
+  is set and only the real origin is listed.
 - Every error is RFC 7807 `application/problem+json` with a stable `code` (e.g. `amount_exceeds_due`), a readable
   `detail`, per-field `errors` and extra context (e.g. the current `due`). The UI maps `code` to Bangla messages.
 - JSON timestamps are returned with a `+06:00` offset, so humans reading raw JSON also see Dhaka time.
@@ -135,12 +138,16 @@ second lock system would add a failure mode and no safety.
 Redis is **only a cache**. Every cached value can be rebuilt from PostgreSQL, and if Redis is down the app logs a
 warning and reads the database (fail-open, 1 s timeouts, `AbortOnConnectFail=false`). Money decisions never read Redis.
 
+All keys live under a configurable prefix (`Redis:KeyPrefix`, default `feeledger:`), so staging, production and
+parallel test runs can share one Redis without reading each other's data. The integration tests use one prefix per
+test database.
+
 | Key | What | Invalidation | TTL | Why cache it |
 |---|---|---|---|---|
-| `feeledger:v1:branches` | branch list | deleted on `POST /branches` | 10 min | Loaded by every screen (branch dropdown); changes a few times a year. |
-| `feeledger:v1:programs` | programs + courses + current fees | deleted on `POST /programs` and `PATCH /courses` | 10 min | Loaded by admission, setup and filters; changes rarely. |
-| `…:collections:{branch}:{day}:g{n}` | daily collection report | **generation key**: each payment or reversal increments `gen:collections:{branch}:{day}` after commit | 30 s for today, 10 min for past days | At day end every cashier opens the report at about the same time. |
-| `…:dues:{branch}:g{n}` | branch due report | generation bump on admission, payment and reversal | 5 min | Aggregates all of a branch's students. |
+| `v1:branches` | branch list | deleted on `POST /branches` | 10 min | Loaded by every screen (branch dropdown); changes a few times a year. |
+| `v1:programs` | programs + courses + current fees | deleted on `POST /programs` and `PATCH /courses` | 10 min | Loaded by admission, setup and filters; changes rarely. |
+| `v1:collections:{branch}:{day}:g{n}` | daily collection report | **generation key**: each payment or reversal increments `gen:collections:{branch}:{day}` after commit | 30 s for today, 10 min for past days | At day end every cashier opens the report at about the same time. |
+| `v1:dues:{branch}:g{n}` | branch due report | generation bump on admission, payment and reversal | 5 min | Aggregates all of a branch's students. |
 
 **Why generation keys and not delete-on-write for reports?** With delete-on-write, a slow reader can compute the
 report from old data, then *after* the writer deletes the key, write the stale value back. A money report must not
@@ -154,6 +161,15 @@ bumps the counter, nobody reads that key again. A stale value cannot be served, 
   mobile) is already fast.
 
 ---
+
+### How this is verified
+- **79 xUnit tests:** unit tests, plus integration tests against real PostgreSQL. CI runs them with Redis on; a
+  dedicated test runs them with Redis down. Several tests run two API instances against one database.
+- **`scripts/verify-requirements.mjs`:** 35 acceptance checks, one or more per rule of the brief, run in CI against
+  `dotnet run` and against the full Docker Compose stack.
+- **`loadtest/run.mjs`:** throughput, plus invariant verification after 300-way contention on one student.
+- **A scripted browser pass** (Playwright driving Chrome, with the browser in a non-Dhaka timezone) over every screen:
+  double click, over-due, reverse, admission rounding, the server-down banner, phone width and print layout.
 
 ## 4. Trade-offs I accepted
 
