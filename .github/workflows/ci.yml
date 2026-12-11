@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore -warnaserror
+      - name: Unit + integration tests (real PostgreSQL, two API instances)
+        run: dotnet test --no-build --logger "console;verbosity=normal"
+        env:
+          TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=postgres
+      - name: Start API and run the load test against it
+        run: |
+          dotnet run --no-build --project src/FeeLedger.Api &
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/health && break; sleep 1; done
+          node ../loadtest/run.mjs
+        env:
+          ConnectionStrings__Postgres: Host=localhost;Port=5432;Database=fee_ledger;Username=postgres;Password=postgres
+          ConnectionStrings__Redis: localhost:6379
+          CONCURRENCY: "40"
+          DURATION: "15"
+          STUDENTS: "500"
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - name: Tests (run in a non-Dhaka timezone on purpose)
+        run: npm test
+        env:
+          TZ: America/New_York
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose --profile app build
