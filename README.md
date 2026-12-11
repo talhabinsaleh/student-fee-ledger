@@ -1,5 +1,7 @@
 # Student Fee & Due Ledger
 
+[![CI](https://github.com/talhabinsaleh/student-fee-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/talhabinsaleh/student-fee-ledger/actions/workflows/ci.yml)
+
 A fee and due ledger for a multi-branch IT training institute. Cashiers admit students, take payments at any branch,
 print receipts, reverse mistakes, and close each day with a collection report. All of it is done from the UI.
 
