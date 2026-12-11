@@ -235,6 +235,27 @@ public class LedgerFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task List_sorts_by_name_or_due_and_rejects_unknown_sort()
+    {
+        var branch = await _http.CreateBranch("Sort Branch");
+        var program = await _http.CreateProgram("Sort", ("X", 1000));
+        var b = await _http.Admit(branch.Id, program, name: "Bashir");
+        var a = await _http.Admit(branch.Id, program, name: "Anika", mobile: "01811000001");
+        var c = await _http.Admit(branch.Id, program, name: "Chandni", mobile: "01811000002");
+        await _http.Pay(a.Id, branch.Id, 900);
+        await _http.Pay(c.Id, branch.Id, 300);
+
+        async Task<string[]> Names(string sort) =>
+            (await (await _http.GetAsync($"/students?branchId={branch.Id}&sort={sort}")).Read<PagedResult<StudentSummaryDto>>())
+            .Items.Select(x => x.Name).ToArray();
+
+        Assert.Equal(new[] { "Anika", "Bashir", "Chandni" }, await Names("name"));
+        Assert.Equal(new[] { "Bashir", "Chandni", "Anika" }, await Names("due"));        // 1000, 700, 100
+        Assert.Equal(new[] { "Chandni", "Anika", "Bashir" }, await Names("recent"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await _http.GetAsync("/students?sort=salary")).StatusCode);
+    }
+
+    [Fact]
     public async Task Search_by_name_or_mobile()
     {
         var branch = await _http.CreateBranch("Narayanganj");

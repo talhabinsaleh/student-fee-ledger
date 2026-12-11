@@ -17,7 +17,12 @@ public record CourseWithHistoryDto(int Id, int ProgramId, string Name, long Fee,
 
 public record CreateStudentRequest(string? Name, string? Mobile, int? BranchId, int? ProgramId, List<int>? CourseIds, decimal? DiscountPercent);
 
-public record StudentCourseDto(int CourseId, string Name, long Fee);
+/// <param name="CourseId">Course id.</param>
+/// <param name="Name">Course name at admission.</param>
+/// <param name="Fee">Fee at admission (frozen).</param>
+/// <param name="Discount">This course's share of the total discount (the shares always add up to the total).</param>
+/// <param name="Payable">Fee − Discount for this course.</param>
+public record StudentCourseDto(int CourseId, string Name, long Fee, long Discount, long Payable);
 public record RefDto(int Id, string Name);
 public record BranchRefDto(int Id, string Name, int Code);
 

@@ -26,6 +26,32 @@ public static class FeeCalculator
         return new FeeBreakdown(totalFee, discount, totalFee - discount);
     }
 
+    /// <summary>
+    /// Splits the (already rounded) total discount across the courses in proportion to their fees, so each course
+    /// can show its own discount and payable. Largest-remainder method: every course gets the floor of its exact
+    /// share, and the taka left over go one each to the largest fractional parts (ties: earlier course first).
+    /// The parts therefore always add up exactly to the total; rounding each course separately would not
+    /// (e.g. 3 × ৳101 at 50%: the total discount is 152, but per-course rounding gives 3 × 51 = 153).
+    /// </summary>
+    public static long[] SplitDiscount(IReadOnlyList<long> courseFees, long totalDiscount)
+    {
+        var parts = new long[courseFees.Count];
+        long totalFee = courseFees.Sum();
+        if (totalFee == 0 || totalDiscount == 0) return parts;
+        var remainders = new decimal[courseFees.Count];
+        long given = 0;
+        for (var i = 0; i < courseFees.Count; i++)
+        {
+            var exact = (decimal)courseFees[i] * totalDiscount / totalFee;
+            parts[i] = (long)decimal.Floor(exact);
+            remainders[i] = exact - parts[i];
+            given += parts[i];
+        }
+        foreach (var i in Enumerable.Range(0, parts.Length).OrderByDescending(i => remainders[i]).ThenBy(i => i).Take((int)(totalDiscount - given)))
+            parts[i]++;
+        return parts;
+    }
+
     /// <summary>True when the value has at most two digits after the decimal point.</summary>
     public static bool HasAtMostTwoDecimals(decimal value) => decimal.Round(value, 2) == value;
 

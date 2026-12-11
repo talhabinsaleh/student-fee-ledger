@@ -95,8 +95,10 @@ public class StudentService(LedgerDbContext db, ICache cache, TimeProvider clock
         return (await GetAsync(student.Id), false);
     }
 
-    public async Task<PagedResult<StudentSummaryDto>> ListAsync(string? search, int? branchId, int? programId, bool? hasDue, int page, int pageSize)
+    public async Task<PagedResult<StudentSummaryDto>> ListAsync(string? search, int? branchId, int? programId, bool? hasDue, int page, int pageSize, string? sort = null)
     {
+        sort = string.IsNullOrWhiteSpace(sort) ? "recent" : sort.Trim().ToLowerInvariant();
+        new Validator().Check(sort is "recent" or "name" or "due", "sort", "Use one of: recent, name, due.").ThrowIfInvalid();
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
@@ -125,7 +127,14 @@ public class StudentService(LedgerDbContext db, ICache cache, TimeProvider clock
         }
 
         var total = await q.CountAsync();
-        var rows = await q.OrderByDescending(s => s.Id)
+        // Every order ends with the id, so paging is stable even when names or dues are equal.
+        var ordered = sort switch
+        {
+            "name" => q.OrderBy(s => s.Name).ThenBy(s => s.Id),
+            "due" => q.OrderByDescending(s => s.TotalPayable - s.PaidTotal).ThenByDescending(s => s.Id),
+            _ => q.OrderByDescending(s => s.Id),
+        };
+        var rows = await ordered
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(s => new StudentSummaryDto(
                 s.Id, s.Name, s.Mobile,
@@ -157,7 +166,7 @@ public class StudentService(LedgerDbContext db, ICache cache, TimeProvider clock
         return new StudentDetailDto(
             s.Id, s.Name, s.Mobile, new BranchRefDto(s.Branch!.Id, s.Branch.Name, s.Branch.Code),
             new RefDto(s.Program!.Id, s.Program.Name), DhakaTime.ToDhaka(s.CreatedAt),
-            s.Courses.OrderBy(c => c.CourseId).Select(c => new StudentCourseDto(c.CourseId, c.CourseName, c.Fee)).ToList(),
+            Mappers.CourseLines(s),
             s.DiscountPercent, s.TotalFee, s.DiscountAmount, s.TotalPayable, s.PaidTotal, s.Due,
             payments.Select(p => Mappers.ToDto(p, p.Branch!, p.Reversal is null ? null : branches[p.Reversal.ReversedAtBranchId])).ToList());
     }
@@ -167,6 +176,14 @@ public class StudentService(LedgerDbContext db, ICache cache, TimeProvider clock
 
 public static class Mappers
 {
+    /// <summary>Course-wise fee, discount share and payable, from the admission-time snapshot.</summary>
+    public static List<StudentCourseDto> CourseLines(Student s)
+    {
+        var courses = s.Courses.OrderBy(c => c.CourseId).ToList();
+        var shares = FeeCalculator.SplitDiscount(courses.Select(c => c.Fee).ToList(), s.DiscountAmount);
+        return courses.Select((c, i) => new StudentCourseDto(c.CourseId, c.CourseName, c.Fee, shares[i], c.Fee - shares[i])).ToList();
+    }
+
     public static BranchRefDto Ref(Branch b) => new(b.Id, b.Name, b.Code);
 
     public static PaymentDto ToDto(Payment p, Branch branch, Branch? reversedAt) => new(

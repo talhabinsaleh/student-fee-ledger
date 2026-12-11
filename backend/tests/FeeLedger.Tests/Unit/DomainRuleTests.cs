@@ -133,3 +133,35 @@ public class MobileTests
     [InlineData("0171234567a")]
     public void Rejects_invalid_numbers(string input) => Assert.Null(Mobile.Normalize(input));
 }
+
+public class DiscountSplitTests
+{
+    [Theory]
+    [InlineData(new long[] { 101, 101, 101 }, 152, new long[] { 51, 51, 50 })]       // per-course rounding would give 153
+    [InlineData(new long[] { 300, 200 }, 88, new long[] { 53, 35 })]                 // 52.8 / 35.2 → the leftover goes to 52.8
+    [InlineData(new long[] { 12000, 15000, 8000 }, 5250, new long[] { 1800, 2250, 1200 })]
+    [InlineData(new long[] { 5000, 0 }, 500, new long[] { 500, 0 })]                 // free course gets no discount
+    [InlineData(new long[] { 1000 }, 0, new long[] { 0 })]
+    [InlineData(new long[] { 0, 0 }, 0, new long[] { 0, 0 })]
+    public void Shares_add_up_to_the_total(long[] fees, long total, long[] expected)
+    {
+        var parts = FeeLedger.Api.Domain.FeeCalculator.SplitDiscount(fees, total);
+        Assert.Equal(expected, parts);
+        Assert.Equal(total, parts.Sum());
+    }
+
+    [Fact]
+    public void Random_cases_always_sum_exactly_and_never_exceed_a_fee()
+    {
+        var rnd = new Random(42);
+        for (var n = 0; n < 2000; n++)
+        {
+            var fees = Enumerable.Range(0, rnd.Next(1, 6)).Select(_ => (long)rnd.Next(0, 50_000)).ToArray();
+            var pct = Math.Round((decimal)rnd.NextDouble() * 100, 2);
+            var total = FeeLedger.Api.Domain.FeeCalculator.Calculate(fees, pct).DiscountAmount;
+            var parts = FeeLedger.Api.Domain.FeeCalculator.SplitDiscount(fees, total);
+            Assert.Equal(total, parts.Sum());
+            Assert.All(fees.Zip(parts), x => Assert.InRange(x.Second, 0, x.First));
+        }
+    }
+}
