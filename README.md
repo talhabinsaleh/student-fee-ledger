@@ -138,6 +138,31 @@ npm run build       # type-check + production build
 
 The CI runs the frontend tests with `TZ=America/New_York` to prove nothing depends on the computer's timezone.
 
+### Acceptance check: every rule of the brief against a running API
+
+```bash
+node scripts/verify-requirements.mjs          # API defaults to http://localhost:8080
+```
+
+The script runs 35 checks, one or more per rule in §1.4–1.6 of the brief, and prints a ✅/❌ table. It creates its
+own uniquely named data, so it is safe to run on a database that already has data. It checks:
+- every endpoint;
+- discount rounding and its 0–100, ≤ 2-decimal limits;
+- whole-taka money;
+- fee freezing;
+- over-due 422, including 40 parallel cashiers;
+- receipt format, per-branch series and no gaps;
+- reverse once (then 409), reason required, a reversed number never reused, no delete or edit;
+- future `receivedAt`;
+- Dhaka-day counting of back-dated payments, and reversal-day counting under the original branch;
+- double-click idempotency;
+- payment/reversal races;
+- search;
+- problem+json errors;
+- the bonus due report.
+
+CI runs it against the API started with `dotnet run`, and again against the full Docker Compose stack.
+
 ### Load test (bonus)
 
 ```bash

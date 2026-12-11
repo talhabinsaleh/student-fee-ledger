@@ -30,14 +30,16 @@ jobs:
           dotnet-version: 8.0.x
       - run: dotnet restore
       - run: dotnet build --no-restore -warnaserror
-      - name: Unit + integration tests (real PostgreSQL, two API instances)
+      - name: Unit + integration tests (real PostgreSQL + Redis, two API instances)
         run: dotnet test --no-build --logger "console;verbosity=normal"
         env:
           TEST_POSTGRES: Host=localhost;Port=5432;Username=postgres;Password=postgres
-      - name: Start API and run the load test against it
+          TEST_REDIS: localhost:6379
+      - name: Start API, run the brief's acceptance checks, then the load test
         run: |
-          dotnet run --no-build --project src/FeeLedger.Api &
+          dotnet run --no-build --project src/FeeLedger.Api > api.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:8080/health && break; sleep 1; done
+          node ../scripts/verify-requirements.mjs
           node ../loadtest/run.mjs
         env:
           ConnectionStrings__Postgres: Host=localhost;Port=5432;Database=fee_ledger;Username=postgres;Password=postgres
@@ -70,4 +72,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose --profile app build
+      - name: Build and start the whole stack (PostgreSQL, Redis, API, UI)
+        run: docker compose --profile app up -d --build
+      - name: Smoke test the containers
+        run: |
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/health && break; sleep 2; done
+          curl -sf http://localhost:5173/ | grep -q '<div id="root">'
+          curl -sf http://localhost:5173/students/1 | grep -q '<div id="root">'   # SPA deep link served by nginx
+          node scripts/seed-demo.mjs
+          node scripts/verify-requirements.mjs
+      - if: failure()
+        run: docker compose --profile app logs --tail 200
