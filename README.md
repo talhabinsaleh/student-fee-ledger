@@ -163,7 +163,24 @@ It exits non-zero on any violation and writes raw numbers to `loadtest/results/`
 
 #### Results
 
-<!-- LOADTEST-RESULTS -->
+Run in GitHub Actions (`ubuntu-latest`, 2 vCPU, API + PostgreSQL 16 + Redis 7 on the same runner; one API
+instance; info-level request logging on), 40 concurrent cashiers, 15 s, 500 students:
+
+| Phase | Requests | Throughput | p50 | p95 | p99 | Result |
+|---|---:|---:|---:|---:|---:|---|
+| Admissions | 500 | 110/s | 301 ms | 1,084 ms | 1,171 ms | 500 × `201` |
+| Payments, random students, 3 branches | 2,615 | **169/s (~10,000/min)** | 168 ms | 611 ms | 1,096 ms | 2,615 × `201`, 0 errors |
+| Reads (list / detail / collection report) | 1,684 | 333/s | 111 ms | 193 ms | 272 ms | 1,684 × `200` |
+| 300 simultaneous × ৳1,000 on **one** student (due ৳35,000) | 300 | — | 1,675 ms | 2,016 ms | 2,064 ms | **exactly 35 × `201`**, 265 × `422` |
+| Double click: 20 × same `Idempotency-Key` | 20 | — | 65 ms | 92 ms | 92 ms | **1 × `201`**, 19 × `200` replay (same receipt) |
+| Reversal race: 20 × reverse one payment | 20 | — | 87 ms | 102 ms | 102 ms | **1 × `201`**, 19 × `409` |
+
+Verification afterwards: 502 students and 2,652 receipts across 3 branches. No over-collection, `paid` equals the
+sum of live payments for every student, and every branch's receipts are exactly `1..N` (no gap, no duplicate).
+
+The brief speaks of "hundreds of payments per minute" in admission season, and this small runner sustains about
+10,000 per minute. The single-student contention phase is slow on purpose: those 300 requests queue on one row lock,
+which is the price of never over-collecting. Every CI run repeats this test (`.github/workflows/ci.yml`).
 
 ---
 
