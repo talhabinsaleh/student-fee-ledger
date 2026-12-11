@@ -20,7 +20,7 @@ export function ErrorBox({ error, onRetry, title }: { error: unknown; onRetry?: 
           </ul>
         )}
       </div>
-      {onRetry && (
+      {onRetry && (e.status === 0 || e.status >= 500 || e.code === 'student_busy') && (
         <button type="button" className="btn btn-small" onClick={onRetry}>
           আবার চেষ্টা করুন
         </button>

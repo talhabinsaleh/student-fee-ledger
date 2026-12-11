@@ -210,4 +210,5 @@ tr.reversed td.num .money { text-decoration: line-through; color: var(--muted); 
   body:has(.modal) .modal-backdrop { position: static; background: none; display: block; padding: 0; }
   body:has(.modal) .modal { box-shadow: none; width: 100%; max-height: none; }
   .modal-head { display: none; }
+  .receipt { max-width: 560px; margin: 0 auto; border-style: solid; }
 }

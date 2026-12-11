@@ -16,7 +16,7 @@ export function StudentDetailPage() {
     queryFn: ({ signal }) => api.get<StudentDetail>(`/students/${studentId}`, signal),
     enabled: Number.isInteger(studentId) && studentId > 0,
   })
-  const [receipt, setReceipt] = useState<PaymentReceipt | null>(null)
+  const [receipt, setReceipt] = useState<{ data: PaymentReceipt; reprint: boolean } | null>(null)
   const [reversing, setReversing] = useState<Payment | null>(null)
 
   if (!Number.isInteger(studentId) || studentId <= 0) return <div className="card"><ErrorBox error={new Error('Invalid student id')} /></div>
@@ -54,7 +54,7 @@ export function StudentDetailPage() {
           <p className="hint">ভর্তির সময়ের ফি। পরে কোর্সের ফি বদলালেও এই হিসাব বদলাবে না।</p>
         </section>
 
-        <PaymentForm student={s} onPaid={setReceipt} />
+        <PaymentForm student={s} onPaid={(r) => setReceipt({ data: r, reprint: false })} />
       </div>
 
       <section className="card">
@@ -87,7 +87,7 @@ export function StudentDetailPage() {
                       ) : <span className="badge badge-good">বৈধ</span>}
                     </td>
                     <td className="actions no-print">
-                      <button className="btn btn-small" onClick={() => setReceipt({ payment: p, studentName: s.name, studentMobile: s.mobile, programName: s.program.name, totalPayable: s.totalPayable, totalPaid: s.totalPaid, due: s.due })}>রসিদ</button>
+                      <button className="btn btn-small" onClick={() => setReceipt({ reprint: true, data: { payment: p, studentName: s.name, studentMobile: s.mobile, programName: s.program.name, totalPayable: s.totalPayable, totalPaid: s.totalPaid, due: s.due } })}>রসিদ</button>
                       {!p.isReversed && <button className="btn btn-small btn-danger" onClick={() => setReversing(p)}>Reverse</button>}
                     </td>
                   </tr>
@@ -98,7 +98,7 @@ export function StudentDetailPage() {
         )}
       </section>
 
-      {receipt && <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptModal receipt={receipt.data} reprint={receipt.reprint} onClose={() => setReceipt(null)} />}
       {reversing && <ReverseModal payment={reversing} onClose={() => setReversing(null)} />}
     </div>
   )
@@ -245,10 +245,11 @@ function ReverseModal({ payment, onClose }: { payment: Payment; onClose: () => v
   )
 }
 
-function ReceiptModal({ receipt, onClose }: { receipt: PaymentReceipt; onClose: () => void }) {
+function ReceiptModal({ receipt, reprint, onClose }: { receipt: PaymentReceipt; reprint: boolean; onClose: () => void }) {
   const p = receipt.payment
+  const [printedAt] = useState(() => new Date().toISOString())
   return (
-    <Modal title="মানি রসিদ" onClose={onClose}>
+    <Modal title={reprint ? 'মানি রসিদ (কপি)' : 'মানি রসিদ'} onClose={onClose}>
       <div className="receipt print-area">
         <div className="receipt-head">
           <div className="receipt-brand">Fee Ledger · {p.branch.name} ব্রাঞ্চ</div>
@@ -261,10 +262,12 @@ function ReceiptModal({ receipt, onClose }: { receipt: PaymentReceipt; onClose: 
           <dt>টাকা নেওয়ার সময়</dt><dd>{formatDateTime(p.receivedAt)} (BST)</dd>
           <dt>পরিমাণ</dt><dd className="receipt-amount">{formatMoney(p.amount)}</dd>
           <dt>মোট প্রদেয়</dt><dd>{formatMoney(receipt.totalPayable)}</dd>
-          <dt>মোট জমা</dt><dd>{formatMoney(receipt.totalPaid)}</dd>
-          <dt>বকেয়া</dt><dd>{formatMoney(receipt.due)}</dd>
+          <dt>{reprint ? 'আজ পর্যন্ত মোট জমা' : 'এই পেমেন্টসহ মোট জমা'}</dt><dd>{formatMoney(receipt.totalPaid)}</dd>
+          <dt>{reprint ? 'আজকের বকেয়া' : 'বাকি বকেয়া'}</dt><dd>{formatMoney(receipt.due)}</dd>
         </dl>
-        <div className="receipt-foot muted small">এন্ট্রি: {formatDateTime(p.createdAt)} · ক্যাশিয়ারের স্বাক্ষর ____________</div>
+        <div className="receipt-foot muted small">
+          এন্ট্রি: {formatDateTime(p.createdAt)}{reprint && ` · কপি প্রিন্ট: ${formatDateTime(printedAt)}`} · ক্যাশিয়ারের স্বাক্ষর ____________
+        </div>
       </div>
       <div className="row gap end no-print">
         <button className="btn" onClick={onClose}>বন্ধ</button>
