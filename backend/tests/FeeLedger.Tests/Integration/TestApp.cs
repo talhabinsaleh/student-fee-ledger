@@ -24,7 +24,7 @@ public sealed class Db : IAsyncLifetime
         ?? "Host=localhost;Port=5432;Username=postgres;Password=postgres";
 
     public string Name { get; } = "fee_ledger_test_" + Guid.NewGuid().ToString("N")[..12];
-    public string ConnectionString => new NpgsqlConnectionStringBuilder(ServerConnection) { Database = Name, MaxPoolSize = 200 }.ToString();
+    public string ConnectionString => new NpgsqlConnectionStringBuilder(ServerConnection) { Database = Name, MaxPoolSize = 30 }.ToString();
 
     public async Task InitializeAsync()
     {

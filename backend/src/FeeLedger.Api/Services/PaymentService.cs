@@ -83,9 +83,10 @@ public class PaymentService(LedgerDbContext db, ICache cache, TimeProvider clock
                     new Dictionary<string, object?> { ["due"] = due, ["amount"] = amount });
 
             // 4) Next receipt number for this branch, taken as late as possible so the counter row is locked briefly.
-            var seq = await db.Database
+            var seqRows = await db.Database
                 .SqlQuery<long>($"UPDATE branch_receipt_counters SET last_seq = last_seq + 1 WHERE branch_id = {branchId} RETURNING last_seq AS \"Value\"")
-                .SingleAsync();
+                .ToListAsync(); // UPDATE … RETURNING is not composable, so no Single()/LIMIT wrapping
+            var seq = seqRows.Single();
             if (seq > ReceiptNumber.MaxSequence)
                 throw AppException.Conflict("receipt_numbers_exhausted", "This branch has used all 9,999,999 receipt numbers.");
 
