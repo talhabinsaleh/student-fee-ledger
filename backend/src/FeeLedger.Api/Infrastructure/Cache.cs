@@ -25,7 +25,8 @@ public interface ICache
 
 public static class CacheKeys
 {
-    private const string P = "feeledger:v1:";
+    // Logical names only; RedisCache adds the per-deployment prefix (Redis:KeyPrefix) in front.
+    private const string P = "v1:";
     public const string Branches = P + "branches";
     public const string Programs = P + "programs";
     public static string CollectionGeneration(int branchId, DateOnly day) => $"{P}gen:collections:{branchId}:{day:yyyy-MM-dd}";
@@ -34,7 +35,11 @@ public static class CacheKeys
     public static string Dues(int branchId, long gen) => $"{P}dues:{branchId}:g{gen}";
 }
 
-public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache> log) : ICache
+/// <param name="redis">Shared multiplexer.</param>
+/// <param name="log">Logger for fail-open warnings.</param>
+/// <param name="prefix">Namespace for every key (config Redis:KeyPrefix), so several environments or test databases can
+/// share one Redis without reading each other's data.</param>
+public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache> log, string prefix) : ICache
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -42,7 +47,7 @@ public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache>
     {
         try
         {
-            var hit = await redis.GetDatabase().StringGetAsync(key);
+            var hit = await redis.GetDatabase().StringGetAsync(prefix + key);
             if (hit.HasValue) return JsonSerializer.Deserialize<T>(hit.ToString(), Json)!;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
@@ -54,7 +59,7 @@ public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache>
         var value = await factory();
         try
         {
-            await redis.GetDatabase().StringSetAsync(key, JsonSerializer.Serialize(value, Json), ttl);
+            await redis.GetDatabase().StringSetAsync(prefix + key, JsonSerializer.Serialize(value, Json), ttl);
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
         {
@@ -67,7 +72,7 @@ public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache>
     {
         try
         {
-            await redis.GetDatabase().KeyDeleteAsync(keys.Select(k => (RedisKey)k).ToArray());
+            await redis.GetDatabase().KeyDeleteAsync(keys.Select(k => (RedisKey)(prefix + k)).ToArray());
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
         {
@@ -80,7 +85,7 @@ public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache>
     {
         try
         {
-            var v = await redis.GetDatabase().StringGetAsync(name);
+            var v = await redis.GetDatabase().StringGetAsync(prefix + name);
             return v.HasValue ? (long)v : 0;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
@@ -95,8 +100,8 @@ public sealed class RedisCache(IConnectionMultiplexer redis, ILogger<RedisCache>
         try
         {
             var db = redis.GetDatabase();
-            await db.StringIncrementAsync(name);
-            await db.KeyExpireAsync(name, TimeSpan.FromDays(3));
+            await db.StringIncrementAsync(prefix + name);
+            await db.KeyExpireAsync(prefix + name, TimeSpan.FromDays(3));
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or ObjectDisposedException)
         {

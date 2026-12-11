@@ -18,7 +18,7 @@ print receipts, reverse mistakes, and close each day with a collection report. A
 
 ### Prerequisites
 - **.NET SDK 8** or newer (`dotnet --version`). The project targets `net8.0` and also runs on a newer SDK or runtime.
-- **Node.js 18+** (`node --version`)
+- **Node.js 22 LTS** recommended (`node --version`). Running the UI needs 20.19+; the frontend tests (Vitest 5) need 22.12+.
 - **PostgreSQL 13+** and **Redis 6+**. The easiest way is Docker; a local install works too.
 
 ### 1. Start PostgreSQL and Redis

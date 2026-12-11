@@ -30,7 +30,9 @@ if (!string.IsNullOrWhiteSpace(redisCs))
     options.SyncTimeout = 1000;
     options.AsyncTimeout = 1000;
     builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options));
-    builder.Services.AddSingleton<ICache, RedisCache>();
+    builder.Services.AddSingleton<ICache>(sp => new RedisCache(
+        sp.GetRequiredService<IConnectionMultiplexer>(), sp.GetRequiredService<ILogger<RedisCache>>(),
+        config["Redis:KeyPrefix"] ?? "feeledger:"));
 }
 else
 {
@@ -70,9 +72,15 @@ builder.Services.AddSwaggerGen(c =>
 
 var origins = (config["Cors:AllowedOrigins"] ?? "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+// Any localhost port is allowed by default: Vite silently moves to 5174, 5175… when 5173 is busy, and the UI must
+// not break because of that. Set Cors:AllowAnyLocalhost=false in production and list the real origin instead.
+var allowLocalhost = config.GetValue("Cors:AllowAnyLocalhost", true);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 {
-    if (origins.Contains("*")) p.AllowAnyOrigin(); else p.WithOrigins(origins);
+    if (origins.Contains("*")) p.AllowAnyOrigin();
+    else p.SetIsOriginAllowed(origin =>
+        origins.Contains(origin, StringComparer.OrdinalIgnoreCase) ||
+        (allowLocalhost && Uri.TryCreate(origin, UriKind.Absolute, out var u) && (u.IsLoopback || u.Host == "localhost")));
     p.AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Idempotent-Replayed", "Location");
 }));
 

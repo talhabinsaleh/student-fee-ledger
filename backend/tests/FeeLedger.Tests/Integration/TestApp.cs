@@ -47,18 +47,23 @@ public sealed class Db : IAsyncLifetime
 public sealed class ApiInstance : WebApplicationFactory<Program>
 {
     private readonly string _cs;
+    private readonly string? _redis;
     public FakeTimeProvider? Clock { get; }
 
-    public ApiInstance(string connectionString, FakeTimeProvider? clock = null)
+    /// <param name="redis">Override the Redis connection (default: TEST_REDIS, or no cache).</param>
+    public ApiInstance(string connectionString, FakeTimeProvider? clock = null, string? redis = null)
     {
         _cs = connectionString;
         Clock = clock;
+        _redis = redis;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Postgres", _cs);
-        builder.UseSetting("ConnectionStrings:Redis", Environment.GetEnvironmentVariable("TEST_REDIS") ?? "");
+        builder.UseSetting("ConnectionStrings:Redis", _redis ?? Environment.GetEnvironmentVariable("TEST_REDIS") ?? "");
+        // One Redis namespace per test database, so parallel test classes never share cached data.
+        builder.UseSetting("Redis:KeyPrefix", $"test:{new Npgsql.NpgsqlConnectionStringBuilder(_cs).Database}:");
         builder.UseEnvironment("Testing");
         if (Clock is not null)
             builder.ConfigureTestServices(s => s.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
