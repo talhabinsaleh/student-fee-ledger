@@ -12,6 +12,44 @@ print receipts, reverse mistakes, and close each day with a collection report. A
 | [`DECISIONS.md`](DECISIONS.md) | How every hard rule is enforced, assumptions where the brief is silent, the Redis choices, trade-offs, and production changes |
 | [`AI_USAGE.md`](AI_USAGE.md) | Which AI tool was used where, and where it was wrong |
 
+## At a glance
+
+| | |
+|---|---|
+| ![Students](docs/screenshots/1-students.png) | ![Student account](docs/screenshots/2-student-account.png) |
+| **Student list:** search by name or mobile, payable / paid / due | **Student account:** course-wise fees, discount, "টাকা নাও", every payment and reversal |
+| ![Receipt](docs/screenshots/3-receipt.png) | ![Reverse](docs/screenshots/4-reverse.png) |
+| **Money receipt:** printable; the 10-digit number starts with the branch code | **Reverse:** reason required; nothing is ever deleted |
+| ![Daily collection](docs/screenshots/6-daily-collection.png) | ![Admission](docs/screenshots/5-admission.png) |
+| **Daily collection:** Dhaka day; payments − reversals = cash in drawer | **Admission:** live fee / discount / payable preview |
+
+More: [due report (bonus)](docs/screenshots/7-due-report.png) · [setup & fee history](docs/screenshots/8-setup.png)
+
+### How the hard rules are guaranteed
+
+| Rule | Guarantee |
+|---|---|
+| Never collect more than the due, even with many cashiers and app instances | `SELECT … FOR UPDATE` on the student row, then the due check against the locked balance, plus a DB `CHECK (paid_total <= total_payable)` |
+| Receipt numbers: per branch, 10 digits, no gaps, no duplicates | A counter row per branch, incremented **inside** the payment transaction (a failed payment rolls its number back), plus unique indexes |
+| Payments are never deleted or edited; reverse only once (then 409) | Database triggers reject `UPDATE`/`DELETE` on money tables, and a unique index on `reversals.payment_id` |
+| A fee change never touches admitted students | Fees are snapshotted at admission, and a trigger freezes them |
+| Days are Bangladesh days | UTC storage; Asia/Dhaka day ranges; the UI formats with `timeZone: 'Asia/Dhaka'` |
+| A double click never pays twice | A synchronous ref guard in the UI, plus an `Idempotency-Key` stored with a unique index |
+
+Full reasoning: [`DECISIONS.md`](DECISIONS.md).
+
+### Architecture
+
+```mermaid
+flowchart LR
+  UI["React 19 + TS (Vite)<br/>Bangla cashier UI<br/>TanStack Query"] -- "JSON / problem+json<br/>Idempotency-Key" --> API
+  subgraph API["ASP.NET Core 8 API (stateless, N instances)"]
+    C[Controllers] --> S["Services<br/>Catalog · Student · Payment · Report"]
+  end
+  S -- "EF Core + 3 raw SQL statements<br/>row locks, counters, triggers" --> PG[("PostgreSQL<br/>source of truth")]
+  S -. "cache only, fail-open<br/>catalogue + reports" .-> R[("Redis")]
+```
+
 ---
 
 ## Quick start
