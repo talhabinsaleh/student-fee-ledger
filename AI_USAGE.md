@@ -1,42 +1,61 @@
 # AI usage
 
-**Tool:** Claude Code (Anthropic's CLI coding agent), used as a pair programmer throughout the project.
+**Tool:** Claude Code (Anthropic's CLI coding agent), used as a pair programmer for the whole project.
 
-## What I used it for
+| Part | What the AI did | What I did |
+|---|---|---|
+| Brief | Turned the Bangla rules into a checklist of hard rules, each with a test idea | Checked the list against the PDF and decided the open questions (`DECISIONS.md`) |
+| Backend | Proposed the design (student row lock, per-branch receipt counter, idempotency keys, DB triggers) and wrote the code | Reviewed the design against the rules, read every raw SQL statement, ran the tests |
+| Frontend | Pages, Bangla text, the double-submit guard, print CSS | Clicked through every screen; listed the visual and UX fixes |
+| Tests and tooling | xUnit and Vitest cases, the acceptance script, load test, Docker, CI | Decided what had to be proven, and read the failures |
+| Docs | Drafts of README, DECISIONS and this file | Reviewed and edited |
 
-| Part | How AI was used |
-|---|---|
-| Reading the brief | Turning the Bangla rules into a checklist of hard rules, each with its test idea (the "Correctness" table in `DECISIONS.md`). |
-| Backend (.NET 8, EF Core) | Proposing the design (row lock per student, per-branch receipt counter, idempotency keys) and writing entities, services and controllers. I reviewed the design against the brief and checked every raw SQL statement. |
-| Tests | Generating xUnit cases from my rule list (rounding table, Dhaka-day edges, concurrency scenarios with two API instances). |
-| Frontend (React + TS) | Page layouts, Bangla UI text, the `useSubmitOnce` hook, print CSS. |
-| Load test, Docker, CI, docs | Drafts, which I reviewed and edited. |
+## Where the AI was wrong, and how it was caught
 
-## Where the AI was wrong, and how I caught it
+I only trusted the code once something proved it: tests against a real PostgreSQL, CI, the acceptance script, and a
+scripted browser pass. These are the real mistakes they caught.
 
-1. **The debounce hook had a side effect during render.** The first `useDebounced` cleared and set a `setTimeout`
-   directly in the component body. That fires on every render and breaks under React StrictMode. I caught it
-   reviewing the hook and replaced it with a `useEffect` with cleanup.
-2. **The receipt modal would have printed the whole page.** The modal was rendered inside the page, so the print CSS
-   that hid the page also hid the receipt. Noticed while writing the print rules; fixed by rendering the modal through
-   a portal and hiding `#root` while printing.
-3. **The first branch auto-select used `setState` inside `useEffect`.** The linter (`oxlint`) flagged it as a
-   cascading-render pattern. I replaced it with a value derived during render.
-4. **The load-test draft used the global `crypto.randomUUID()`**, which doesn't exist on older Node versions. Switched
-   to `node:crypto` so it runs on any supported Node.
-5. **The receipt-counter query could not run.** The AI wrote `SqlQuery<long>("UPDATE … RETURNING …").SingleAsync()`.
-   EF Core tries to wrap that in a sub-select with `LIMIT`, and an `UPDATE` cannot be wrapped, so every payment
-   failed. The C# compiled fine; the integration tests against real PostgreSQL in CI caught it. Fixed by
-   materialising the rows with `ToListAsync()` and taking `Single()` in memory. I did the same for the `FOR UPDATE`
-   queries.
-6. **The connection pools were bigger than the database allows.** The tests used a 200-connection pool per API
-   instance, while PostgreSQL's default limit is 100 connections. The concurrency tests failed with
-   `53300 too many clients`. Fixed by sizing the pools (app 50, tests 30 per instance) below the server limit.
-7. **The API refused to start on a fresh PostgreSQL.** The startup code opened a connection to `fee_ledger` before
-   EF Core could create it, so on a clean server the app crashed with `database does not exist`. The load-test step
-   in CI caught this, because it starts the API against an empty server, exactly like an evaluator's machine. Now
-   the app creates the database itself on first start.
+**Caught by tests and CI**
+1. **Every payment failed.** `SqlQuery<long>("UPDATE … RETURNING …").SingleAsync()` compiled fine, but EF Core wraps
+   the SQL in a sub-select with `LIMIT`, and an `UPDATE` cannot be wrapped. Fixed by using `ToListAsync()` and then
+   `Single()`, and the same for the `FOR UPDATE` queries.
+2. **Too many connections.** The tests used a 200-connection pool per API instance, against PostgreSQL's default
+   limit of 100, so the concurrency tests failed with `53300 too many clients`. The pools are now sized below the
+   server limit.
+3. **Crash on a fresh server.** The app opened a connection to `fee_ledger` before creating it, so on a clean
+   PostgreSQL it crashed with `database does not exist`. The CI load-test step, which starts from an empty server like
+   a reviewer's machine, caught it. The app now creates the database on first start.
 
-The same rule applied throughout: no money rule was trusted until a test proved it against a real PostgreSQL. That
-covers the over-due check, gapless receipts, single reversal, idempotent double click, Dhaka days and fee freezing.
-Several of the tests run two API instances against one database.
+**Caught by my review and the end-to-end audit**
+
+4. **Wrong Node version in the README.** It said Node 18+, but Vite 8 needs 20.19+ and Vitest 5 needs 22.12+. Fixed
+   the README, and added `engines` and `.nvmrc`.
+5. **CORS too strict.** CORS allowed only port 5173. When 5173 is busy, Vite moves to 5174, and the UI would have
+   looked like "server down". Any `localhost` port is now allowed by default; the setting is configurable for
+   production.
+6. **Redis keys not namespaced.** Two environments, or parallel test databases, sharing one Redis would read each
+   other's cached branches. Added `Redis:KeyPrefix` and one prefix per test database. The whole suite now also runs
+   with Redis on, plus a Redis-down test.
+7. **Misleading reprint.** A reprinted receipt showed *today's* due as if it were the balance after that payment. It
+   is now labelled as a copy, with "today's due".
+8. **UI defects seen in the browser.**
+   - The branch dropdown text was white on white.
+   - The filters stacked on top of each other.
+   - When offline, the branch dropdown said "create a branch first".
+   - A "try again" button appeared on 404 errors, where retrying cannot help.
+9. **Smaller code issues:**
+   - A debounce hook ran a side effect during render.
+   - The receipt modal was hidden when printing; fixed by rendering it through a portal.
+   - `setState` was called inside `useEffect`, and `Date` was called during render (both flagged by `oxlint`).
+   - The load test used the global `crypto`; it now imports `node:crypto`.
+
+## Other problems I hit
+
+- **Homebrew could not build PostgreSQL or Redis** on this macOS 12 machine, because of a formula error on an
+  unsupported OS. I compiled both from their official source releases, after checking the checksums, and also ran
+  everything in GitHub Actions on Ubuntu.
+- **Ports 5432, 6379 and 8080 were already in use** by another account's services on the same computer. I ran my
+  copies on 5433, 6380 and 8081 purely through environment variables, which also proved that the connections and URLs
+  are configurable, as the brief requires.
+- **The browser-automation extension was offline**, so the UI audit was scripted with Playwright against the
+  installed Chrome. The browser's timezone was set to New York on purpose to prove Dhaka-time display.
