@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Payment, PaymentReceipt, ReversalResult, StudentDetail } from '../api/types'
-import { Empty, ErrorBox, FieldError, Modal, Money, Spinner, Stat } from '../components/ui'
+import { CourseBreakdown, Empty, ErrorBox, FieldError, Modal, Money, Spinner, Stat } from '../components/ui'
 import { useBranch } from '../lib/queries'
 import { asciiDigits, dhakaInputToIso, formatDateTime, formatMoney, nowDhakaInput } from '../lib/format'
 import { useSubmitOnce } from '../lib/useSubmitOnce'
@@ -43,14 +43,10 @@ export function StudentDetailPage() {
       <div className="grid-2">
         <section className="card">
           <h2>কোর্স-ভিত্তিক ফি</h2>
-          <table className="table">
-            <tbody>
-              {s.courses.map((c) => <tr key={c.courseId}><td>{c.name}</td><td className="num"><Money value={c.fee} /></td></tr>)}
-              <tr className="total-row"><td>মোট ফি</td><td className="num"><Money value={s.totalFee} /></td></tr>
-              <tr><td>ডিসকাউন্ট ({s.discountPercent}%)</td><td className="num">− <Money value={s.discountAmount} /></td></tr>
-              <tr className="grand-row"><td>প্রদেয়</td><td className="num"><Money value={s.totalPayable} /></td></tr>
-            </tbody>
-          </table>
+          <CourseBreakdown
+            lines={s.courses.map((c) => ({ ...c, key: c.courseId }))}
+            percent={s.discountPercent} totalFee={s.totalFee} discount={s.discountAmount} payable={s.totalPayable}
+          />
           <p className="hint">ভর্তির সময়ের ফি। পরে কোর্সের ফি বদলালেও এই হিসাব বদলাবে না।</p>
         </section>
 

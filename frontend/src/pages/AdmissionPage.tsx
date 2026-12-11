@@ -3,9 +3,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { StudentDetail } from '../api/types'
-import { Empty, ErrorBox, FieldError, Money, Spinner } from '../components/ui'
+import { CourseBreakdown, Empty, ErrorBox, FieldError, Money, Spinner } from '../components/ui'
 import { useBranch, useProgramsQuery } from '../lib/queries'
-import { asciiDigits, isValidBdMobile, previewDiscount } from '../lib/format'
+import { asciiDigits, isValidBdMobile, previewDiscount, splitDiscount } from '../lib/format'
 import { useSubmitOnce } from '../lib/useSubmitOnce'
 
 export function AdmissionPage() {
@@ -22,11 +22,13 @@ export function AdmissionPage() {
   const submit = useSubmitOnce()
 
   const program = programs.data?.find((p) => p.id === programId)
-  const selected = useMemo(() => program?.courses.filter((c) => courseIds.includes(c.id)) ?? [], [program, courseIds])
+  // Same order as the server (course id), so the preview's per-course shares match the saved ones exactly.
+  const selected = useMemo(() => (program?.courses.filter((c) => courseIds.includes(c.id)) ?? []).sort((a, b) => a.id - b.id), [program, courseIds])
   const totalFee = selected.reduce((s, c) => s + c.fee, 0)
   const pct = Number(discount)
   const discountOk = discount !== '' && /^\d{1,3}(\.\d{1,2})?$/.test(discount) && pct >= 0 && pct <= 100
   const discountAmount = discountOk ? previewDiscount(totalFee, pct) : 0
+  const shares = splitDiscount(selected.map((c) => c.fee), discountAmount)
 
   function pickProgram(id: number | '') {
     setProgramId(id)
@@ -137,18 +139,12 @@ export function AdmissionPage() {
         <section className="card">
           <h2>হিসাব (প্রিভিউ)</h2>
           {selected.length === 0 ? <Empty>প্রোগ্রাম ও কোর্স বাছাই করলে এখানে হিসাব দেখা যাবে।</Empty> : (
-            <table className="table">
-              <tbody>
-                {selected.map((c) => (
-                  <tr key={c.id}><td>{c.name}</td><td className="num"><Money value={c.fee} /></td></tr>
-                ))}
-                <tr className="total-row"><td>মোট ফি</td><td className="num"><Money value={totalFee} /></td></tr>
-                <tr><td>ডিসকাউন্ট {discountOk ? `(${pct}%)` : ''}</td><td className="num">− <Money value={discountAmount} /></td></tr>
-                <tr className="grand-row"><td>প্রদেয় (Payable)</td><td className="num"><Money value={totalFee - discountAmount} /></td></tr>
-              </tbody>
-            </table>
+            <CourseBreakdown
+              lines={selected.map((c, i) => ({ key: c.id, name: c.name, fee: c.fee, discount: shares[i], payable: c.fee - shares[i] }))}
+              percent={discountOk ? pct : null} totalFee={totalFee} discount={discountAmount} payable={totalFee - discountAmount}
+            />
           )}
-          <p className="hint">ডিসকাউন্ট = মোট ফি × % ÷ ১০০, পূর্ণ টাকায় রাউন্ড (ঠিক .৫ হলে উপরে)। চূড়ান্ত হিসাব সার্ভার করে।</p>
+          <p className="hint">ডিসকাউন্ট = মোট ফি × % ÷ ১০০, পূর্ণ টাকায় রাউন্ড (ঠিক .৫ হলে উপরে); কোর্সগুলোর মধ্যে ফি-র অনুপাতে ভাগ করা, যোগফল সবসময় মোটের সমান। চূড়ান্ত হিসাব সার্ভার করে।</p>
           <FieldError local={local.branch} />
           <ErrorBox error={submit.error?.code === 'validation_failed' ? null : submit.error} />
           {submit.error?.code === 'duplicate_admission' && typeof submit.error.extra.studentId === 'number' && (
@@ -170,15 +166,10 @@ function AdmissionResult({ student, onNew }: { student: StudentDetail; onNew: ()
       <section className="card">
         <h2>{student.name} <span className="muted small">· {student.mobile}</span></h2>
         <p className="muted">{student.program.name} · {student.branch.name} ব্রাঞ্চ</p>
-        <table className="table">
-          <thead><tr><th>কোর্স</th><th className="num">ফি</th></tr></thead>
-          <tbody>
-            {student.courses.map((c) => <tr key={c.courseId}><td>{c.name}</td><td className="num"><Money value={c.fee} /></td></tr>)}
-            <tr className="total-row"><td>মোট ফি</td><td className="num"><Money value={student.totalFee} /></td></tr>
-            <tr><td>ডিসকাউন্ট ({student.discountPercent}%)</td><td className="num">− <Money value={student.discountAmount} /></td></tr>
-            <tr className="grand-row"><td>প্রদেয় (Payable)</td><td className="num"><Money value={student.totalPayable} /></td></tr>
-          </tbody>
-        </table>
+        <CourseBreakdown
+          lines={student.courses.map((c) => ({ ...c, key: c.courseId }))}
+          percent={student.discountPercent} totalFee={student.totalFee} discount={student.discountAmount} payable={student.totalPayable}
+        />
         <div className="row gap">
           <Link className="btn btn-primary" to={`/students/${student.id}`}>টাকা নিন / বিস্তারিত →</Link>
           <button className="btn" onClick={onNew}>আরেকটি ভর্তি</button>

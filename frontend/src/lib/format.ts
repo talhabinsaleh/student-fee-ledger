@@ -76,6 +76,21 @@ export function previewDiscount(totalFee: number, percent: number): number {
   return r * 2 >= 10000 ? q + 1 : q
 }
 
+/**
+ * Same rule as the server: split the total discount across courses in proportion to their fees (largest remainder,
+ * ties to the earlier course), so the course shares always add up exactly to the total. Integer maths only.
+ */
+export function splitDiscount(fees: number[], totalDiscount: number): number[] {
+  const totalFee = fees.reduce((a, b) => a + b, 0)
+  if (totalFee === 0 || totalDiscount === 0) return fees.map(() => 0)
+  const parts = fees.map((f) => Math.floor((f * totalDiscount) / totalFee))
+  const rem = fees.map((f) => (f * totalDiscount) % totalFee)
+  let left = totalDiscount - parts.reduce((a, b) => a + b, 0)
+  const order = fees.map((_, i) => i).sort((a, b) => rem[b] - rem[a] || a - b)
+  for (const i of order) { if (left-- <= 0) break; parts[i]++ }
+  return parts
+}
+
 /** Bangla digits → ASCII digits, so "০১৭১২…" typed on a Bangla keyboard works. */
 export function asciiDigits(s: string): string {
   return s.replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6))

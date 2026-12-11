@@ -110,3 +110,38 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     )
   }
 }
+
+export interface CourseLine { key: number; name: string; fee: number; discount: number; payable: number }
+
+/** Course-wise fee → discount → payable, with totals. Used by the admission preview, admission result and student page. */
+export function CourseBreakdown({ lines, percent, totalFee, discount, payable }: {
+  lines: CourseLine[]; percent: number | null; totalFee: number; discount: number; payable: number
+}) {
+  return (
+    <div className="table-wrap">
+      <table className="table breakdown">
+        <thead>
+          <tr><th>কোর্স</th><th className="num">ফি</th><th className="num">ডিসকাউন্ট{percent !== null && ` (${percent}%)`}</th><th className="num">প্রদেয়</th></tr>
+        </thead>
+        <tbody>
+          {lines.map((c) => (
+            <tr key={c.key}>
+              <td>{c.name}</td>
+              <td className="num"><Money value={c.fee} /></td>
+              <td className="num muted">{c.discount > 0 ? <>− <Money value={c.discount} /></> : '—'}</td>
+              <td className="num"><Money value={c.payable} /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="grand-row">
+            <td>মোট</td>
+            <td className="num"><Money value={totalFee} /></td>
+            <td className="num">{discount > 0 ? <>− <Money value={discount} /></> : '—'}</td>
+            <td className="num"><Money value={payable} /></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  )
+}

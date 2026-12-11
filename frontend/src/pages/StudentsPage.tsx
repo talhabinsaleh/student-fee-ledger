@@ -20,6 +20,7 @@ export function StudentsPage() {
   const branchId = params.get('branch') ?? ''
   const programId = params.get('program') ?? ''
   const dueOnly = params.get('due') === '1'
+  const sort = params.get('sort') ?? ''
   const page = Math.max(1, Number(params.get('page') ?? 1))
 
   const set = (k: string, v: string) => {
@@ -34,6 +35,7 @@ export function StudentsPage() {
   if (branchId) qs.set('branchId', branchId)
   if (programId) qs.set('programId', programId)
   if (dueOnly) qs.set('hasDue', 'true')
+  if (sort) qs.set('sort', sort)
 
   const q = useQuery({
     queryKey: ['students', qs.toString()],
@@ -70,6 +72,11 @@ export function StudentsPage() {
           <option value="">সব প্রোগ্রাম</option>
           {programs.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
+        <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Sort">
+          <option value="">নতুন ভর্তি আগে</option>
+          <option value="due">বেশি বকেয়া আগে</option>
+          <option value="name">নাম (A–Z)</option>
+        </select>
         <label className="check">
           <input type="checkbox" checked={dueOnly} onChange={(e) => set('due', e.target.checked ? '1' : '')} /> শুধু বকেয়া আছে
         </label>
@@ -81,7 +88,7 @@ export function StudentsPage() {
         ) : (
           <>
             <div className="table-wrap">
-              <table className="table hover">
+              <table className="table hover cards-on-phone">
                 <thead>
                   <tr>
                     <th>#</th><th>নাম</th><th>মোবাইল</th><th>প্রোগ্রাম</th><th>ব্রাঞ্চ</th>
@@ -91,14 +98,14 @@ export function StudentsPage() {
                 <tbody>
                   {q.data!.items.map((s) => (
                     <tr key={s.id} onClick={() => navigate(`/students/${s.id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && navigate(`/students/${s.id}`)}>
-                      <td className="muted">{s.id}</td>
-                      <td><Link to={`/students/${s.id}`} onClick={(e) => e.stopPropagation()}>{s.name}</Link><div className="muted small">ভর্তি {formatDate(s.admittedAt)}</div></td>
-                      <td className="mono">{s.mobile}</td>
-                      <td>{s.program.name}</td>
-                      <td>{s.branch.name}</td>
-                      <td className="num"><Money value={s.totalPayable} /></td>
-                      <td className="num"><Money value={s.totalPaid} /></td>
-                      <td className="num">{s.due > 0 ? <Money value={s.due} className="due" /> : <span className="badge badge-good">পরিশোধিত</span>}</td>
+                      <td className="muted col-id">{s.id}</td>
+                      <td className="col-name"><Link to={`/students/${s.id}`} onClick={(e) => e.stopPropagation()}>{s.name}</Link><div className="muted small">ভর্তি {formatDate(s.admittedAt)}</div></td>
+                      <td className="mono" data-label="মোবাইল">{s.mobile}</td>
+                      <td data-label="প্রোগ্রাম">{s.program.name}</td>
+                      <td data-label="ব্রাঞ্চ">{s.branch.name}</td>
+                      <td className="num" data-label="মোট প্রদেয়"><Money value={s.totalPayable} /></td>
+                      <td className="num" data-label="মোট জমা"><Money value={s.totalPaid} /></td>
+                      <td className="num" data-label="বকেয়া">{s.due > 0 ? <Money value={s.due} className="due" /> : <span className="badge badge-good">পরিশোধিত</span>}</td>
                     </tr>
                   ))}
                 </tbody>

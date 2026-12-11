@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dhakaInputToIso, formatMoney, isValidBdMobile, nowDhakaInput, previewDiscount, todayInDhaka } from './format'
+import { addDays, dhakaInputToIso, formatMoney, isValidBdMobile, nowDhakaInput, previewDiscount, splitDiscount, todayInDhaka } from './format'
 
 describe('previewDiscount (mirrors the backend rule)', () => {
   it.each([
@@ -48,5 +48,15 @@ describe('formatting & validation', () => {
     ['0171234567', false],
   ])('mobile %s valid=%s', (m, ok) => {
     expect(isValidBdMobile(m)).toBe(ok)
+  })
+})
+
+describe('splitDiscount (matches the server)', () => {
+  it('shares add up to the total even where per-course rounding would not', () => {
+    expect(splitDiscount([101, 101, 101], 152)).toEqual([51, 51, 50])
+    expect(splitDiscount([300, 200], 88)).toEqual([53, 35])
+    expect(splitDiscount([12000, 15000, 8000], 5250)).toEqual([1800, 2250, 1200])
+    expect(splitDiscount([5000, 0], 500)).toEqual([500, 0])
+    expect(splitDiscount([0, 0], 0)).toEqual([0, 0])
   })
 })

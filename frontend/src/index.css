@@ -199,6 +199,18 @@ tr.reversed td.num .money { text-decoration: line-through; color: var(--muted); 
   .content { padding: 16px; }
 }
 
+/* Phone: each student row becomes a card (label left, value right) instead of a table cut off at the edge. */
+@media (max-width: 640px) {
+  .cards-on-phone thead { display: none; }
+  .cards-on-phone, .cards-on-phone tbody, .cards-on-phone tr, .cards-on-phone td { display: block; width: 100%; }
+  .cards-on-phone tr { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; background: var(--card, #fff); }
+  .cards-on-phone td { border: none; padding: 3px 0; display: flex; justify-content: space-between; gap: 12px; text-align: right; }
+  .cards-on-phone td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 0.85rem; text-align: left; }
+  .cards-on-phone .col-id { display: none; }
+  .cards-on-phone .col-name { display: block; text-align: left; font-size: 1.05rem; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px dashed var(--line); }
+  .filters select, .filters .search { width: 100%; }
+}
+
 @media print {
   .no-print, .topbar, .sidebar, .server-down { display: none !important; }
   .print-only { display: block; }

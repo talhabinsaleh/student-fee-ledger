@@ -9,7 +9,8 @@ export interface Program { id: number; name: string; createdAt: string; courses:
 export interface FeeChange { oldFee: number; newFee: number; changedAt: string }
 export interface CourseWithHistory extends Course { history: FeeChange[] }
 
-export interface StudentCourse { courseId: number; name: string; fee: number }
+/** Course-wise line, frozen at admission. discount = this course's share of the total discount; payable = fee − discount. */
+export interface StudentCourse { courseId: number; name: string; fee: number; discount: number; payable: number }
 
 export interface StudentSummary {
   id: number; name: string; mobile: string; branch: BranchRef; program: Ref;
